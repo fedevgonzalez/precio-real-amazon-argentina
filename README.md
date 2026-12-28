@@ -33,7 +33,7 @@ No hay cuentas, servidores propios ni analítica. Ver [`privacy-policy.md`](priv
 
 ## Desarrollo
 
-- `npm install` y `npm test` (Vitest).
+- `npm install` y `npm test` (`bun test`; las pruebas importan de `vitest`, que Bun trae incorporado). Si npm tiene bloqueados los scripts de instalación, antes corré `npm rebuild bun --ignore-scripts=false`.
 - Reglas impositivas en `src/core/rules.json`; su verificación y fuentes en `docs/rules-verification.md`.
 - Si Amazon cambia su HTML, se tocan los selectores de `src/content/parser.js` y los `ANCHORS` de `src/content/inject.js`.
 - Alcance: solo amazon.com y amazon.es, envío por courier a domicilio.

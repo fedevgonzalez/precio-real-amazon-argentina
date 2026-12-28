@@ -44,6 +44,15 @@ describe('getRates', () => {
     expect(r.stale).toBe(false);
   });
 
+  it.each([0, -1500])('una cotización de %d se descarta: usa la de respaldo y no la guarda', async (mala) => {
+    const storage = makeStorage();
+    const map = { ...HAPPY, [U.blue1]: okJson({ venta: mala }), [U.eur1]: okJson({ rates: { USD: mala } }) };
+    const r = await getRates(ctx(makeFetch(map), storage));
+    expect(r).toMatchObject({ ok: true, stale: false, discrepancy: false });
+    expect(r.rates).toEqual({ blue: 1510, eurUsd: 1.1 });
+    expect(storage._m.get('rates').rates).toEqual({ blue: 1510, eurUsd: 1.1 });
+  });
+
   it('cotizaciones que difieren >5 % → discrepancy true', async () => {
     const map = { ...HAPPY, [U.blue2]: okJson({ blue: { value_sell: 1700 },  }) };
     const r = await getRates(ctx(makeFetch(map), makeStorage()));
