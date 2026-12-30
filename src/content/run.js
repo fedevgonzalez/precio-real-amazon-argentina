@@ -1,6 +1,6 @@
 import { parseProduct, parseSearchCards, parseCarouselCards, amazonTotalFromHtml } from './parser.js';
 import { buildBlock, mount, renderSignature, buildCardLine, mountCardLine } from './inject.js';
-import { calc } from '../core/calc.js';
+import { calcProducto } from '../core/calc.js';
 import { loadSettings } from '../core/settings.js';
 
 const storage = {
@@ -13,6 +13,8 @@ let lastSignature = null;
 let generation = 0;
 // Datos del último cálculo, para el popup (mensaje GET_DETAILS); { error } si hay un producto abierto sin total.
 let lastDetails = null;
+// Cambió un ajuste: al terminar el cálculo se le manda el detalle nuevo a la ventana, que puede seguir abierta.
+let avisarVentana = false;
 
 const MAX_CARDS = 100;
 const isProductPage = () => /\/(dp|gp\/product)\//.test(location.pathname);
@@ -69,10 +71,8 @@ function renderCard(card) {
   }
   const sig = base + JSON.stringify([product.precio, product.envio, product.moneda, real]);
   if (card.dataset.aarSig === sig && card.querySelector('.aar-card')) return;
-  const amazonTotal = product.precio.min === product.precio.max ? real : undefined;
-  const results = [product.precio.min, product.precio.max]
-    .filter((p, i, a) => i === 0 || p !== a[0])
-    .map((precio) => calc({ precio, envio: product.envio ?? 0, moneda: product.moneda, amazonTotal }, rates, settings, rules));
+  // La lista es por unidad, como el precio que muestra: las unidades del pedido cuentan en la página del producto.
+  const results = calcProducto(product, real, rates, { ...settings, unidades: 1 }, rules);
   if (results.some((r) => !r.ok)) return;
   card.dataset.aarSig = sig;
   mountCardLine(card, buildCardLine(document, { results }));
@@ -164,6 +164,10 @@ async function update() {
     return updateCards(gen, true);
   }
   await updateProduct(gen);
+  if (gen === generation && avisarVentana) {
+    avisarVentana = false;
+    chrome.runtime.sendMessage({ type: 'DETAILS', details: lastDetails }).catch(() => {}); // ventana ya cerrada
+  }
   if (gen === generation) await updateCards(gen, false); // carruseles de recomendaciones de la misma página
 }
 
@@ -188,12 +192,7 @@ async function updateProduct(gen) {
 
   const settings = await loadSettings(storage);
   if (gen !== generation) return;
-  const envio = product.envio ?? 0;
-  // El total que informa Amazon vale para el precio elegido: con un rango de variantes no se usa.
-  const amazonTotal = product.precio.min === product.precio.max ? product.amazon?.total : undefined;
-  const results = [product.precio.min, product.precio.max]
-    .filter((p, i, a) => i === 0 || p !== a[0])
-    .map((precio) => calc({ precio, envio, moneda: product.moneda, amazonTotal }, rates, settings, rules));
+  const results = calcProducto(product, product.amazon?.total, rates, settings, rules);
   if (results.some((r) => !r.ok)) {
     lastDetails = { error: 'NO_RATES' };
     mountIfChanged('error:NO_RATES', () => buildBlock(document, { error: 'NO_RATES' }));
@@ -211,6 +210,7 @@ async function updateProduct(gen) {
     notes.push({ code: 'STALE_RATES', minutes: Math.round((Date.now() - Math.min(...edades)) / 60000) });
   }
   if (res?.discrepancy) notes.push({ code: 'RATES_DISCREPANCY' });
+  if (settings.unidades > 1 && product.envio) notes.push({ code: 'ENVIO_POR_UNIDAD' });
   // Con el total de Amazon el envío ya está incluido: no hay nada que avisar.
   if (!product.amazon) {
     if (product.envioIncluyeImportFees) notes.push({ code: 'ENVIO_CON_IMPORT_FEES' });
@@ -223,6 +223,7 @@ async function updateProduct(gen) {
     envio: product.envio,
     envioIncluyeImportFees: !!product.envioIncluyeImportFees,
     amazon: product.amazon ?? null,
+    unidades: settings.unidades,
     results,
     rates,
     fetchedAt: res?.fetchedAt,
@@ -284,7 +285,7 @@ function safeMount(doc, block) {
 }
 
 // Un cambio de ajustes en el popup recalcula esta pestaña sin esperar a que la página cambie.
-chrome.storage.onChanged.addListener((cambios, area) => { if (area === 'sync' && cambios.settings) schedule(); });
+chrome.storage.onChanged.addListener((cambios, area) => { if (area === 'sync' && cambios.settings) { avisarVentana = true; schedule(); } });
 
 schedule();
 observer.observe(document.body, { childList: true, subtree: true, characterData: true });

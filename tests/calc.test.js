@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { calc } from '../src/core/calc.js';
+import { calc, calcProducto } from '../src/core/calc.js';
 import { RULES } from './fixtures/test-rules.js';
 
 const RATES = { blue: 1500, eurUsd: 1.1 };
@@ -167,5 +167,45 @@ describe('sin cotización del blue', () => {
   it('pesos: vale el total de Amazon, sin inventar los dólares; una estimación no se puede hacer', () => {
     expect(run({ precio: 16283.41, moneda: 'ARS', amazonTotal: 72387.02 }, {}, {})).toMatchObject({ ok: true, blueArs: 72387, totalUsd: null });
     expect(run({ precio: 16283.41, moneda: 'ARS' }, {}, {})).toEqual({ ok: false, error: 'NO_RATES' });
+  });
+});
+
+describe('unidades', () => {
+  const producto = { precio: { min: 9.99, max: 9.99 }, envio: 26.71, moneda: 'USD' };
+  const de = (n, p = producto, amazonTotal = 44.41, rates = RATES) => calcProducto(p, amazonTotal, rates, { ...S, unidades: n }, RULES);
+
+  it('una: el total de Amazon, sin rango', () => {
+    const r = de(1);
+    expect(r).toHaveLength(1);
+    expect(r[0]).toMatchObject({ fuente: 'amazon', unidades: 1 });
+    expect(r[0].totalUsd).toBeCloseTo(44.41);
+  });
+  it('dos: de un envío por todo a uno por unidad, y no el total de Amazon, que es por una', () => {
+    const r = de(2);
+    expect(r.map((x) => x.fuente)).toEqual(['estimado', 'estimado']);
+    expect(r[0].totalUsd).toBeCloseTo((19.98 + 26.71) * 1.21);
+    expect(r[1].totalUsd).toBeCloseTo((19.98 + 53.42) * 1.21);
+    expect(r[1].unidades).toBe(2);
+  });
+  it('dos con envío gratis o desconocido: un solo número', () => {
+    for (const envio of [0, null]) {
+      const r = de(2, { ...producto, envio });
+      expect(r).toHaveLength(1);
+      expect(r[0].totalUsd).toBeCloseTo(19.98 * 1.21);
+    }
+  });
+  it('la franquicia de USD 400 es por envío: dos de USD 300 pagan arancel sobre USD 200', () => {
+    expect(de(2, { precio: { min: 300, max: 300 }, envio: 0, moneda: 'USD' }, undefined)[0].arancelUsd).toBeCloseTo(70);
+  });
+  it('el tope de USD 3.000 cuenta todas las unidades', () => {
+    expect(de(2, { precio: { min: 1600, max: 1600 }, envio: 0, moneda: 'USD' }, undefined)[0].avisos).toContain('FUERA_REGIMEN_SIMPLIFICADO');
+  });
+  it('rango de variantes: del precio menor al mayor, por las dos unidades', () => {
+    const r = de(2, { precio: { min: 10, max: 20 }, envio: 5, moneda: 'USD' });
+    expect(r[0].totalUsd).toBeCloseTo((20 + 5) * 1.21);
+    expect(r[1].totalUsd).toBeCloseTo((40 + 10) * 1.21);
+  });
+  it('en pesos y sin blue, dos unidades no se pueden estimar', () => {
+    expect(de(2, { precio: { min: 16283, max: 16283 }, envio: 43536, moneda: 'ARS' }, 72387, {})[0]).toEqual({ ok: false, error: 'NO_RATES' });
   });
 });

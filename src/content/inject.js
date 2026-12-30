@@ -31,6 +31,7 @@ const ESTILO = 'font-size:13px;line-height:1.3;color:#067d62;font-weight:600';
  * Los renglones de una vista compacta, iguales en la página de producto y en la lista:
  * "Total en EUR: ~EUR 126,69" (solo amazon.es), "Total + imp.: ~USD 143,86", "Blue: ~ARS 224.415".
  * Con precios en pesos: "Total + imp.: ARS 72.387" y "Al blue (1.715): USD 42,21".
+ * Con más de una unidad, "Total por 2 + imp.: …".
  * "~" = estimación propia; sin "~" es el total que Amazon informa (lo que se cobra en el checkout).
  */
 function renglones(doc, results) {
@@ -38,14 +39,15 @@ function renglones(doc, results) {
   const hi = results[results.length - 1];
   const mark = hi.fuente === 'amazon' ? '' : '~';
   const range = (fmt, f) => (lo[f] === hi[f] ? `${mark}${fmt.format(lo[f])}` : `${mark}${fmt.format(lo[f])} – ${fmt.format(hi[f])}`);
+  const total = hi.unidades > 1 ? `Total por ${hi.unidades}` : 'Total';
   const out = [];
   if (hi.moneda === 'ARS') {
-    out.push(el(doc, 'div', `Total + imp.: ${range(ARS, 'blueArs')}`));
+    out.push(el(doc, 'div', `${total} + imp.: ${range(ARS, 'blueArs')}`));
     out.push(el(doc, 'div', hi.totalUsd === null ? SIN_BLUE : `Al blue (${NUM.format(hi.blue)}): ${range(USD, 'totalUsd')}`));
     return out;
   }
-  if (hi.moneda === 'EUR') out.push(el(doc, 'div', `Total en EUR: ${range(EUR, 'totalMoneda')}`));
-  out.push(el(doc, 'div', `Total + imp.: ${range(USD, 'totalUsd')}`), el(doc, 'div', hi.blueArs === null ? SIN_BLUE : `Blue: ${range(ARS, 'blueArs')}`));
+  if (hi.moneda === 'EUR') out.push(el(doc, 'div', `${total} en EUR: ${range(EUR, 'totalMoneda')}`));
+  out.push(el(doc, 'div', `${total} + imp.: ${range(USD, 'totalUsd')}`), el(doc, 'div', hi.blueArs === null ? SIN_BLUE : `Blue: ${range(ARS, 'blueArs')}`));
   return out;
 }
 

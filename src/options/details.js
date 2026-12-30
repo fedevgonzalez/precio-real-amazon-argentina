@@ -3,6 +3,7 @@ const NOTE_TEXT = {
   SIN_BLUE: () => 'No se pudo consultar el dólar blue. El resto del total vale igual.',
   STALE_RATES: (n) => `Cotización de hace ${n.minutes} min (no se pudo actualizar).`,
   RATES_DISCREPANCY: () => 'Las fuentes de cotización difieren más de 5 %.',
+  ENVIO_POR_UNIDAD: () => 'Amazon informa el envío de una sola unidad: el total va de pagar un envío por todo a pagar uno por cada una.',
   ENVIO_NO_INCLUIDO: () => 'Envío no incluido en el cálculo.',
   ENVIO_CON_IMPORT_FEES: () => 'Amazon combina el envío con "import fees": envío no incluido para no duplicar impuestos.',
   FUERA_REGIMEN_SIMPLIFICADO: () => 'Fuera del régimen simplificado (tope USD 3.000 o más de 3 unidades): el cálculo es orientativo.',
@@ -54,7 +55,7 @@ export function buildDetails(doc, details) {
     return box;
   }
 
-  const { moneda, precio, envio, amazon, results, rates, fetchedAt, notes = [] } = details;
+  const { moneda, precio, envio, amazon, results, rates, fetchedAt, notes = [], unidades = 1 } = details;
   const lo = results[0];
   const hi = results[results.length - 1];
   const delAmazon = hi.fuente === 'amazon';
@@ -64,7 +65,7 @@ export function buildDetails(doc, details) {
   const rango = (fmt, f) => (lo[f] === hi[f] ? fmt.format(lo[f]) : `${fmt.format(lo[f])} – ${fmt.format(hi[f])}`);
 
   // Total grande: "USD" chico + cifra en serif; un rango de variantes va en una línea más chica.
-  box.append(el(doc, 'p', 'etiqueta', 'Total + impuestos'));
+  box.append(el(doc, 'p', 'etiqueta', unidades > 1 ? `Total por ${unidades} unidades + impuestos` : 'Total + impuestos'));
   const total = el(doc, 'p', 'total');
   if (lo[campoTotal] === hi[campoTotal]) {
     if (!delAmazon) total.append(el(doc, 'span', 'est', '~'));
@@ -89,15 +90,17 @@ export function buildDetails(doc, details) {
     box.append(blue);
   }
 
+  const cotizacion = enPesos ? ' Amazon pasa a pesos con su propia cotización, no con el blue.' : '';
   box.append(el(doc, 'p', delAmazon ? 'fuente' : 'fuente estimado',
-    delAmazon ? 'Total informado por Amazon: es lo que cobra en el checkout.'
+    (delAmazon ? 'Total informado por Amazon: es lo que cobra en el checkout.'
       : moneda === 'EUR' ? 'Estimación propia: amazon.es descuenta el IVA de España y suma el IVA argentino (21 %) sobre precio neto + envío.'
-        : 'Estimación propia: IVA 21 % sobre precio + envío (arancel máximo si el precio pasa de USD 400).'));
+        : 'Estimación propia: IVA 21 % sobre precio + envío (arancel máximo si el precio pasa de USD 400).') + cotizacion));
 
+  const tramo = (a, b) => (a === b ? money(a) : `${money(a)} – ${money(b)}`);
   const libro = el(doc, 'dl', 'libro');
   libro.append(
-    fila(doc, 'Precio', precio.min === precio.max ? money(precio.min) : `${money(precio.min)} – ${money(precio.max)}`),
-    fila(doc, 'Envío', envio === null || envio === undefined ? 'no incluido' : money(envio)),
+    fila(doc, unidades > 1 ? `Precio por ${unidades}` : 'Precio', tramo(precio.min * unidades, precio.max * unidades)),
+    fila(doc, 'Envío', envio === null || envio === undefined ? 'no incluido' : tramo(envio, envio * unidades)),
   );
   // En pesos y con el total de Amazon, la estimación en dólares al blue no suma con lo de arriba: no va.
   if (!(enPesos && delAmazon)) libro.append(
@@ -106,7 +109,7 @@ export function buildDetails(doc, details) {
     fila(doc, 'Arancel estimado', rango(USD, 'arancelUsd')),
     fila(doc, 'IVA estimado', rango(USD, 'ivaUsd')),
   );
-  if (amazon?.total != null) {
+  if (amazon?.total != null && unidades === 1) {
     libro.append(fila(doc, 'Amazon cobra', money(amazon.total)));
     if (amazon.importacion != null) libro.append(fila(doc, 'de eso, importación', money(amazon.importacion)));
   }

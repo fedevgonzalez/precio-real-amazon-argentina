@@ -1,4 +1,5 @@
-/** Cálculo puro del costo final en ARS. Sin DOM ni red. Ver typedefs en el plan (Tarea 3). */
+/** Cálculo puro del costo final en ARS. Sin DOM ni red. Ver typedefs en el plan (Tarea 3).
+ * `precio` y `amazonTotal` son por unidad; `envio`, por todo el pedido. */
 export function calc(item, rates, settings, rules) {
   const { precio, envio = 0, moneda, amazonTotal } = item ?? {};
   const valid =
@@ -9,7 +10,8 @@ export function calc(item, rates, settings, rules) {
 
   const pos = (v) => Number.isFinite(v) && v > 0;
   const blue = pos(rates?.blue) ? rates.blue : undefined;
-  const usaAmazon = pos(amazonTotal);
+  const { enviosUsados = 0, ivaReducido = false, unidades = 1 } = settings ?? {};
+  const usaAmazon = pos(amazonTotal) && unidades === 1; // Amazon informa el total de una sola unidad
   // Dólares por unidad de la moneda del item. Los pesos se llevan a dólares al blue, la única cotización que se usa.
   const conv = { USD: 1, EUR: pos(rates?.eurUsd) ? rates.eurUsd : undefined, ARS: blue && 1 / blue }[moneda];
   if (!conv) {
@@ -18,10 +20,9 @@ export function calc(item, rates, settings, rules) {
     return { ok: true, moneda, fuente: 'amazon', totalMoneda: amazonTotal, totalUsd: null, blueArs: Math.round(amazonTotal), avisos: [] };
   }
 
-  const { enviosUsados = 0, ivaReducido = false, unidades = 1 } = settings ?? {};
   // amazon.es publica el precio con el IVA de España y, al enviar a Argentina, lo descuenta (exportación):
   // el checkout cobra precio ÷ 1,21 + envío + IVA argentino. Sin esto se pagaría el IVA dos veces.
-  const neto = moneda === 'EUR' ? precio / (1 + rules.ivaEspana) : precio;
+  const neto = unidades * (moneda === 'EUR' ? precio / (1 + rules.ivaEspana) : precio);
   const fobUsd = neto * conv; // la franquicia y el tope se miden sobre el valor FOB: sin el envío internacional
   const baseUsd = (neto + envio) * conv;
   const conCupo = enviosUsados < rules.cupoEnvios;
@@ -47,6 +48,19 @@ export function calc(item, rates, settings, rules) {
     fuente: usaAmazon ? 'amazon' : 'estimado',
     blueArs,
     blue,
+    unidades,
     avisos,
   };
+}
+
+/**
+ * Los extremos del total de un producto: uno solo, o [menor, mayor] si hay rango de variantes o más de una unidad.
+ * Amazon informa el envío de una sola unidad: por varias va de pagar un envío por todo a pagar uno por cada una.
+ */
+export function calcProducto({ precio, envio, moneda }, amazonTotal, rates, settings, rules) {
+  const unico = precio.min === precio.max;
+  const n = settings.unidades;
+  const casos = [{ precio: precio.min, envio: envio ?? 0 }];
+  if (!unico || (envio && n > 1)) casos.push({ precio: precio.max, envio: (envio ?? 0) * n });
+  return casos.map((c) => calc({ ...c, moneda, amazonTotal: unico ? amazonTotal : undefined }, rates, settings, rules));
 }

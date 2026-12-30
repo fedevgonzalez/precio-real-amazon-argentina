@@ -30,12 +30,17 @@ async function guardar() {
 for (const id of ['enviosUsados', 'unidades', 'ivaReducido']) $(id).addEventListener('change', guardar);
 
 // Detalle del producto abierto: se lo pedimos al content script de la pestaña activa.
+const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
 async function loadDetails() {
   try {
-    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     return await chrome.tabs.sendMessage(tab.id, { type: 'GET_DETAILS' });
   } catch {
     return null; // otra pestaña, sin content script o sin cálculo
   }
 }
-$('detalle').appendChild(buildDetails(document, await loadDetails()));
+const pintar = (details) => $('detalle').replaceChildren(buildDetails(document, details));
+// Al cambiar un ajuste, esa misma pestaña recalcula y manda el detalle nuevo.
+chrome.runtime.onMessage.addListener((msg, sender) => {
+  if (msg?.type === 'DETAILS' && tab && sender.tab?.id === tab.id) pintar(msg.details);
+});
+pintar(await loadDetails());

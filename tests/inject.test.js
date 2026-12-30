@@ -223,3 +223,10 @@ describe('pesos y motivos', () => {
     expect(buildBlock(doc(), { error: 'UNEXPECTED_CURRENCY' }).textContent).toMatch(/otra moneda/);
   });
 });
+
+it('con más de una unidad el renglón dice por cuántas es', () => {
+  const r = { ...ok(1), fuente: 'estimado', unidades: 2 };
+  expect(buildBlock(doc(), { results: [r] }).firstChild.textContent).toMatch(/^Total por 2 \+ imp\.: ~USD/);
+  expect(buildBlock(doc(), { results: [{ ...r, moneda: 'EUR', totalMoneda: 100 }] }).firstChild.textContent).toMatch(/^Total por 2 en EUR: ~EUR/);
+  expect(buildBlock(doc(), { results: [{ ...r, moneda: 'ARS' }] }).firstChild.textContent).toMatch(/^Total por 2 \+ imp\.: ~ARS/);
+});

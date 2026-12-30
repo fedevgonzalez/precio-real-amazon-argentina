@@ -26,7 +26,7 @@ Blue: ~ARS 99.852
 
 Clic en el ícono de la extensión:
 - **Envíos usados este año:** el cupo es de 5 por año; al llegar a 5 se pierde la franquicia de USD 400. El 1 de enero vuelve a cero.
-- **Unidades iguales en el pedido:** más de 3 sale del régimen simplificado.
+- **Unidades iguales en el pedido:** el total del producto abierto pasa a ser por todas. Amazon informa el envío de una sola, así que se muestra el rango: de un envío por todo a uno por cada unidad. La lista sigue por unidad. Más de 3 sale del régimen simplificado.
 - **IVA reducido 10,5 %:** activalo solo si el producto lo tiene (notebooks, tablets y similares).
 
 ## Privacidad

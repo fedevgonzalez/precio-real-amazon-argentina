@@ -121,3 +121,23 @@ describe('motivos y pesos en la ventana', () => {
     expect(b.querySelector('.avisos').textContent).toMatch(/dólar blue/);
   });
 });
+
+describe('unidades en la ventana', () => {
+  it('dos: el total, el precio y el envío son por las dos, y no aparece lo que Amazon cobra por una', () => {
+    const lo = { ...result, unidades: 2 };
+    const hi = { ...lo, totalUsd: 145.2, blueArs: 217800 };
+    const b = buildDetails(doc(), details({ unidades: 2, results: [lo, hi], amazon: { importacion: 7.71, total: 44.41 }, notes: [{ code: 'ENVIO_POR_UNIDAD' }] }));
+    expect(b.querySelector('.etiqueta').textContent).toBe('Total por 2 unidades + impuestos');
+    const libro = b.querySelector('.libro').textContent;
+    expect(libro).toMatch(/Precio por 2USD\s?200,00/);
+    expect(libro).toMatch(/EnvíoUSD\s?10,00 – USD\s?20,00/);
+    expect(libro).not.toMatch(/Amazon cobra/);
+    expect(b.querySelector('.avisos').textContent).toMatch(/envío de una sola unidad/);
+  });
+});
+
+it('en pesos aclara que la cotización es de Amazon; en dólares no', () => {
+  const r = { ...real, moneda: 'ARS', totalMoneda: 72387, totalUsd: 42.21, blueArs: 72387 };
+  expect(buildDetails(doc(), details({ moneda: 'ARS', results: [r] })).querySelector('.fuente').textContent).toMatch(/Amazon pasa a pesos con su propia cotización, no con el blue\./);
+  expect(buildDetails(doc(), details({ results: [real] })).textContent).not.toMatch(/propia cotización/);
+});
