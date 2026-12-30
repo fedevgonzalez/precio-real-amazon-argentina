@@ -109,10 +109,7 @@ export function buildDetails(doc, details) {
     fila(doc, 'Arancel estimado', rango(USD, 'arancelUsd')),
     fila(doc, 'IVA estimado', rango(USD, 'ivaUsd')),
   );
-  if (amazon?.total != null && unidades === 1) {
-    libro.append(fila(doc, 'Amazon cobra', money(amazon.total)));
-    if (amazon.importacion != null) libro.append(fila(doc, 'de eso, importación', money(amazon.importacion)));
-  }
+  if (delAmazon && amazon?.importacion != null) libro.append(fila(doc, 'Importación (incluida en el total)', money(amazon.importacion)));
   box.append(libro);
 
   const avisos = [...notes.map((n) => noteText(n)), ...results.flatMap((r) => r.avisos.map((code) => noteText({ code })))];

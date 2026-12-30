@@ -60,11 +60,11 @@ describe('buildDetails', () => {
     expect(t).toMatch(/PrecioEUR 39,99/);
   });
 
-  it('lo que cobra Amazon y su importación salen en el libro', () => {
+  it('la importación que informa Amazon se entiende sola; el total no se repite', () => {
     const t = buildDetails(doc(), details({ results: [real], amazon: { importacion: 10.61, total: 61.11 } })).textContent;
-    expect(t).toMatch(/Amazon cobraUSD\s?61,11/);
-    expect(t).toMatch(/importaciónUSD\s?10,61/);
-    expect(buildDetails(doc(), details()).textContent).not.toMatch(/Amazon cobra/);
+    expect(t).toMatch(/Importación \(incluida en el total\)USD\s?10,61/);
+    expect(t).not.toMatch(/Amazon cobra|61,11/);
+    expect(buildDetails(doc(), details()).textContent).not.toMatch(/Importación/);
   });
 
   it('los avisos salen completos en español, una sola vez', () => {
@@ -131,7 +131,7 @@ describe('unidades en la ventana', () => {
     const libro = b.querySelector('.libro').textContent;
     expect(libro).toMatch(/Precio por 2USD\s?200,00/);
     expect(libro).toMatch(/EnvíoUSD\s?10,00 – USD\s?20,00/);
-    expect(libro).not.toMatch(/Amazon cobra/);
+    expect(libro).not.toMatch(/Importación/);
     expect(b.querySelector('.avisos').textContent).toMatch(/envío de una sola unidad/);
   });
 });
