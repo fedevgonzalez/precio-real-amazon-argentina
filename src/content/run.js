@@ -11,10 +11,11 @@ const rules = await (await fetch(chrome.runtime.getURL('src/core/rules.json'))).
 
 let lastSignature = null;
 let generation = 0;
-// Datos del último cálculo, para el popup (mensaje GET_DETAILS). null si no hay bloque con números.
+// Datos del último cálculo, para el popup (mensaje GET_DETAILS); { error } si hay un producto abierto sin total.
 let lastDetails = null;
 
 const MAX_CARDS = 100;
+const isProductPage = () => /\/(dp|gp\/product)\//.test(location.pathname);
 const isSearchPage = () => /^\/s(\/|$)/.test(location.pathname);
 
 // Nuestras propias inserciones no deben re-disparar update(): el observer se pausa mientras escribimos.
@@ -57,7 +58,7 @@ const visibles = new IntersectionObserver((entradas) => {
 function renderCard(card) {
   const st = cardState.get(card);
   if (!st) return;
-  const { product, res, settings, base } = st;
+  const { product, rates, settings, base } = st;
   const real = card.dataset.aarTotal ? Number(card.dataset.aarTotal) : undefined;
   // Envío desconocido en amazon.com: una estimación sin envío subestima mucho (US$24 vs US$59 reales).
   // Hasta tener el total real de Amazon no se muestra nada.
@@ -71,7 +72,7 @@ function renderCard(card) {
   const amazonTotal = product.precio.min === product.precio.max ? real : undefined;
   const results = [product.precio.min, product.precio.max]
     .filter((p, i, a) => i === 0 || p !== a[0])
-    .map((precio) => calc({ precio, envio: product.envio ?? 0, moneda: product.moneda, amazonTotal }, res.rates, settings, rules));
+    .map((precio) => calc({ precio, envio: product.envio ?? 0, moneda: product.moneda, amazonTotal }, rates, settings, rules));
   if (results.some((r) => !r.ok)) return;
   card.dataset.aarSig = sig;
   mountCardLine(card, buildCardLine(document, { results }));
@@ -129,10 +130,10 @@ async function updateCards(gen, conBusqueda) {
 
   const res = await chrome.runtime.sendMessage({ type: 'GET_RATES' });
   if (gen !== generation) return;
-  if (!res?.ok) return; // sin cotización no se pinta nada (nunca números inventados)
+  const rates = res?.rates ?? {}; // sin blue, calc deja los pesos afuera (nunca números inventados)
   const settings = await loadSettings(storage);
   if (gen !== generation) return;
-  const base = JSON.stringify([res.rates, settings]);
+  const base = JSON.stringify([rates, settings]);
   const conTotalReal = location.hostname.endsWith('amazon.com');
 
   paused(() => {
@@ -142,7 +143,7 @@ async function updateCards(gen, conBusqueda) {
         delete card.dataset.aarSig;
         continue;
       }
-      cardState.set(card, { product, res, settings, base });
+      cardState.set(card, { product, rates, settings, base });
       renderCard(card);
       if (conTotalReal && asin && product.precio.min === product.precio.max && !card.dataset.aarTried) {
         card.dataset.aarTried = '1';
@@ -169,14 +170,13 @@ async function update() {
 async function updateProduct(gen) {
   const product = parseProduct(document, location.hostname);
   if (!product.ok) {
-    if (product.error === 'NO_SHIP_TO_AR') {
-      // El spec pide mostrarlo explícito; el resto de los errores de parser no inyectan nada.
-      mountIfChanged('error:NO_SHIP_TO_AR', () => buildBlock(document, { error: 'NO_SHIP_TO_AR' }));
+    if (product.error === 'NO_SHIP_TO_AR' || product.error === 'UNEXPECTED_CURRENCY') {
+      mountIfChanged(`error:${product.error}`, () => buildBlock(document, { error: product.error }));
     } else {
       lastSignature = null;
       document.getElementById('aar-block')?.remove();
     }
-    lastDetails = null;
+    lastDetails = isProductPage() ? { error: product.error } : null;
     // Páginas sin producto (portada, listas) son normales: nivel debug, no advertencia.
     console.debug('[aar] sin cálculo:', product.error);
     return;
@@ -184,11 +184,7 @@ async function updateProduct(gen) {
 
   const res = await chrome.runtime.sendMessage({ type: 'GET_RATES' });
   if (gen !== generation) return;
-  if (!res?.ok) {
-    lastDetails = null;
-    mountIfChanged('error:NO_RATES', () => buildBlock(document, { error: 'NO_RATES' }));
-    return;
-  }
+  const rates = res?.rates ?? {};
 
   const settings = await loadSettings(storage);
   if (gen !== generation) return;
@@ -197,24 +193,24 @@ async function updateProduct(gen) {
   const amazonTotal = product.precio.min === product.precio.max ? product.amazon?.total : undefined;
   const results = [product.precio.min, product.precio.max]
     .filter((p, i, a) => i === 0 || p !== a[0])
-    .map((precio) => calc({ precio, envio, moneda: product.moneda, amazonTotal }, res.rates, settings, rules));
+    .map((precio) => calc({ precio, envio, moneda: product.moneda, amazonTotal }, rates, settings, rules));
   if (results.some((r) => !r.ok)) {
-    lastDetails = null;
+    lastDetails = { error: 'NO_RATES' };
     mountIfChanged('error:NO_RATES', () => buildBlock(document, { error: 'NO_RATES' }));
     return;
   }
 
-  const notes = [];
+  const notes = rates.blue ? [] : [{ code: 'SIN_BLUE' }];
   // Nota de cotización vieja: el blue salió de caché, o un eurUsd reusado cuando el producto es en EUR.
-  const eurStale = res.staleRates?.includes('eurUsd') && product.moneda === 'EUR';
-  if (res.stale || eurStale) {
+  const eurStale = res?.staleRates?.includes('eurUsd') && product.moneda === 'EUR';
+  if (res?.stale || eurStale) {
     const edades = [
       res.stale ? res.ratesAt?.blue ?? res.fetchedAt : Infinity,
       eurStale ? res.ratesAt?.eurUsd ?? res.fetchedAt : Infinity,
     ];
     notes.push({ code: 'STALE_RATES', minutes: Math.round((Date.now() - Math.min(...edades)) / 60000) });
   }
-  if (res.discrepancy) notes.push({ code: 'RATES_DISCREPANCY' });
+  if (res?.discrepancy) notes.push({ code: 'RATES_DISCREPANCY' });
   // Con el total de Amazon el envío ya está incluido: no hay nada que avisar.
   if (!product.amazon) {
     if (product.envioIncluyeImportFees) notes.push({ code: 'ENVIO_CON_IMPORT_FEES' });
@@ -228,12 +224,12 @@ async function updateProduct(gen) {
     envioIncluyeImportFees: !!product.envioIncluyeImportFees,
     amazon: product.amazon ?? null,
     results,
-    rates: res.rates,
-    fetchedAt: res.fetchedAt,
+    rates,
+    fetchedAt: res?.fetchedAt,
     notes,
   };
   mountIfChanged(
-    renderSignature({ product, rates: res.rates, settings, stale: res.stale, discrepancy: res.discrepancy, fetchedAt: res.fetchedAt, notes }),
+    renderSignature({ product, rates, settings, stale: res?.stale, discrepancy: res?.discrepancy, fetchedAt: res?.fetchedAt, notes }),
     () => buildBlock(document, { results, notes }),
   );
 }

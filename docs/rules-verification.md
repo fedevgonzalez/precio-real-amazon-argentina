@@ -22,6 +22,12 @@ Fuente adicional: Decreto 604/2026 art. 3 deroga el art. 8 del Dec. 161/99 (tasa
 
 Resultado: `rules.json` no requiere cambios. `npm test` no se corrió porque no se tocó el archivo.
 
+## La franquicia y el tope son sobre el valor FOB (revisado el 2026-12-30)
+
+ARCA exime "los envíos de hasta un valor FOB equivalente a USD 400" y, si el valor es superior, cobra los tributos "sobre el excedente"
+(página de Courier, pequeños envíos). El FOB no incluye el envío internacional, así que `calc.js` lo deja afuera de los USD 400, del excedente y
+del tope de USD 3.000. El IVA sí se calcula sobre precio + envío. Sin cupo, el arancel se estima sobre precio + envío, como antes.
+
 ## Decisión 1: arancel general por defecto
 
 - Verificado: por encima de USD 400 (o del cupo) el excedente tributa "en el régimen general" (Dec. 1065/2024 y 604/2026). No hay una alícuota única: el derecho de importación depende de la posición NCM (Arancel Externo Común del Mercosur). El rango 0-35 % y la tasa de estadística de 3 % provienen de fuentes secundarias y NO están verificados oficialmente.

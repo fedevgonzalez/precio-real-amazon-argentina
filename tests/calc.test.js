@@ -10,8 +10,9 @@ describe('calc', () => {
   it('dentro de franquicia: solo IVA', () => {
     const r = run({ precio: 100, envio: 10, moneda: 'USD' });
     expect(r.ok).toBe(true);
-    expect(r.fobUsd).toBeCloseTo(110);
-    expect(r.franquiciaAplicadaUsd).toBeCloseTo(110);
+    expect(r.fobUsd).toBeCloseTo(100);
+    expect(r.baseUsd).toBeCloseTo(110);
+    expect(r.franquiciaAplicadaUsd).toBeCloseTo(100);
     expect(r.arancelUsd).toBe(0);
     expect(r.ivaUsd).toBeCloseTo(23.1);
     expect(r.totalUsd).toBeCloseTo(133.1);
@@ -93,7 +94,6 @@ describe('calc', () => {
   });
 
   it('sin cotizaciones → NO_RATES', () => {
-    expect(run({ precio: 10, moneda: 'USD' }, {}, { blue: 0 })).toEqual({ ok: false, error: 'NO_RATES' });
     expect(run({ precio: 10, moneda: 'EUR' }, {}, { blue: 1500 })).toEqual({ ok: false, error: 'NO_RATES' });
   });
 
@@ -118,5 +118,54 @@ describe('calc', () => {
     for (const amazonTotal of [null, undefined, 0, -5, NaN]) {
       expect(run({ precio: 100, moneda: 'USD', amazonTotal }).fuente).toBe('estimado');
     }
+  });
+});
+
+describe('franquicia de USD 400: es sobre el valor FOB, sin el envío', () => {
+  it('USD 380 con USD 45 de envío no paga arancel', () => {
+    const r = run({ precio: 380, envio: 45, moneda: 'USD' });
+    expect(r.arancelUsd).toBe(0);
+    expect(r.totalUsd).toBeCloseTo(514.25); // (380 + 45) × 1,21
+  });
+  it('pasado el límite, el arancel va solo sobre el excedente del precio', () => {
+    const r = run({ precio: 500, envio: 45, moneda: 'USD' });
+    expect(r.arancelUsd).toBeCloseTo(35); // (500 − 400) × 35 %
+    expect(r.ivaUsd).toBeCloseTo((545 + 35) * 0.21);
+  });
+  it('sin cupo, el arancel sigue siendo sobre precio + envío', () => {
+    expect(run({ precio: 100, envio: 20, moneda: 'USD' }, { enviosUsados: 5 }).arancelUsd).toBeCloseTo(42);
+  });
+  it('el tope de USD 3.000 tampoco cuenta el envío', () => {
+    expect(run({ precio: 2990, envio: 45, moneda: 'USD' }).avisos).toEqual([]);
+  });
+});
+
+describe('precios en pesos (amazon.com)', () => {
+  it('con el total de Amazon: esos pesos, tal cual, y su equivalente en dólares al blue', () => {
+    const r = run({ precio: 16283.41, envio: 43536.53, moneda: 'ARS', amazonTotal: 72387.02 });
+    expect(r).toMatchObject({ ok: true, fuente: 'amazon', moneda: 'ARS', blueArs: 72387 });
+    expect(r.totalMoneda).toBeCloseTo(72387.02);
+    expect(r.totalUsd).toBeCloseTo(72387.02 / 1500);
+  });
+  it('sin ese total, la estimación aplica la franquicia al precio llevado a dólares al blue', () => {
+    const r = run({ precio: 570000, envio: 67500, moneda: 'ARS' }); // USD 380 + USD 45
+    expect(r.arancelUsd).toBe(0);
+    expect(r.totalUsd).toBeCloseTo(514.25);
+    expect(r.blueArs).toBe(771375);
+  });
+});
+
+describe('sin cotización del blue', () => {
+  it('USD: el total en dólares se conoce igual; los pesos no', () => {
+    const r = run({ precio: 100, moneda: 'USD' }, {}, {});
+    expect(r).toMatchObject({ ok: true, blueArs: null });
+    expect(r.totalUsd).toBeCloseTo(121);
+  });
+  it('EUR: alcanza con el euro', () => {
+    expect(run({ precio: 100, moneda: 'EUR' }, {}, { eurUsd: 1.1 })).toMatchObject({ ok: true, blueArs: null });
+  });
+  it('pesos: vale el total de Amazon, sin inventar los dólares; una estimación no se puede hacer', () => {
+    expect(run({ precio: 16283.41, moneda: 'ARS', amazonTotal: 72387.02 }, {}, {})).toMatchObject({ ok: true, blueArs: 72387, totalUsd: null });
+    expect(run({ precio: 16283.41, moneda: 'ARS' }, {}, {})).toEqual({ ok: false, error: 'NO_RATES' });
   });
 });

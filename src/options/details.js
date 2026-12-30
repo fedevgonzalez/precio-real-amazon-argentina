@@ -1,5 +1,6 @@
 // Textos de los avisos del cálculo (el bloque de la página solo marca "⚠ Ver detalle").
 const NOTE_TEXT = {
+  SIN_BLUE: () => 'No se pudo consultar el dólar blue. El resto del total vale igual.',
   STALE_RATES: (n) => `Cotización de hace ${n.minutes} min (no se pudo actualizar).`,
   RATES_DISCREPANCY: () => 'Las fuentes de cotización difieren más de 5 %.',
   ENVIO_NO_INCLUIDO: () => 'Envío no incluido en el cálculo.',
@@ -18,6 +19,14 @@ const EUR_CODE = new Intl.NumberFormat('es-AR', { style: 'currency', currency: '
 const EUR2 = new Intl.NumberFormat('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 export const EMPTY_TEXT = 'Abrí un producto de amazon.com o amazon.es para ver el detalle.';
+
+// Hay un producto abierto pero no hay total: el motivo.
+const ERROR_TEXT = {
+  NO_SHIP_TO_AR: 'Este producto no se envía a Argentina.',
+  UNEXPECTED_CURRENCY: 'Amazon muestra este precio en otra moneda. Elegí dólares o pesos argentinos en amazon.com, o euros en amazon.es.',
+  PRICE_NOT_FOUND: 'Este producto no muestra un precio.',
+  NO_RATES: 'No se pudo consultar la cotización. Probá de nuevo en unos minutos.',
+};
 
 function el(doc, tag, cls, text) {
   const e = doc.createElement(tag);
@@ -41,7 +50,7 @@ export function buildDetails(doc, details) {
   const box = doc.createElement('section');
   box.id = 'aar-details';
   if (!details?.results?.length) {
-    box.append(el(doc, 'p', 'vacio', EMPTY_TEXT));
+    box.append(el(doc, 'p', 'vacio', ERROR_TEXT[details?.error] ?? EMPTY_TEXT));
     return box;
   }
 
@@ -49,19 +58,21 @@ export function buildDetails(doc, details) {
   const lo = results[0];
   const hi = results[results.length - 1];
   const delAmazon = hi.fuente === 'amazon';
-  const money = moneda === 'EUR' ? (n) => `EUR ${EUR2.format(n)}` : (n) => USD.format(n);
+  const enPesos = moneda === 'ARS';
+  const money = moneda === 'EUR' ? (n) => `EUR ${EUR2.format(n)}` : (n) => (enPesos ? ARS : USD).format(n);
+  const [fmtTotal, campoTotal] = enPesos ? [ARS, 'blueArs'] : [USD, 'totalUsd'];
   const rango = (fmt, f) => (lo[f] === hi[f] ? fmt.format(lo[f]) : `${fmt.format(lo[f])} – ${fmt.format(hi[f])}`);
 
   // Total grande: "USD" chico + cifra en serif; un rango de variantes va en una línea más chica.
   box.append(el(doc, 'p', 'etiqueta', 'Total + impuestos'));
   const total = el(doc, 'p', 'total');
-  if (lo.totalUsd === hi.totalUsd) {
+  if (lo[campoTotal] === hi[campoTotal]) {
     if (!delAmazon) total.append(el(doc, 'span', 'est', '~'));
-    const [cur, ...cifra] = USD.format(hi.totalUsd).split(/\s/);
+    const [cur, ...cifra] = fmtTotal.format(hi[campoTotal]).split(/\s/);
     total.append(el(doc, 'span', 'mon', cur), cifra.join(' '));
   } else {
     total.classList.add('rango');
-    total.textContent = `${delAmazon ? '' : '~'}${rango(USD, 'totalUsd')}`;
+    total.textContent = `${delAmazon ? '' : '~'}${rango(fmtTotal, campoTotal)}`;
   }
   box.append(total);
 
@@ -71,20 +82,26 @@ export function buildDetails(doc, details) {
     box.append(eur);
   }
 
-  const blue = el(doc, 'p', 'blue');
-  blue.append(el(doc, 'span', 'k', 'Blue'), el(doc, 'span', 'v', `${delAmazon ? '' : '~'}${rango(ARS, 'blueArs')}`));
-  box.append(blue);
+  const [rotulo, fmtBlue, campoBlue] = enPesos ? ['Dólares al blue', USD, 'totalUsd'] : ['Blue', ARS, 'blueArs'];
+  if (hi[campoBlue] !== null) {
+    const blue = el(doc, 'p', 'blue');
+    blue.append(el(doc, 'span', 'k', rotulo), el(doc, 'span', 'v', `${delAmazon ? '' : '~'}${rango(fmtBlue, campoBlue)}`));
+    box.append(blue);
+  }
 
   box.append(el(doc, 'p', delAmazon ? 'fuente' : 'fuente estimado',
     delAmazon ? 'Total informado por Amazon: es lo que cobra en el checkout.'
       : moneda === 'EUR' ? 'Estimación propia: amazon.es descuenta el IVA de España y suma el IVA argentino (21 %) sobre precio neto + envío.'
-        : 'Estimación propia: IVA 21 % sobre precio + envío (arancel máximo si pasa de USD 400).'));
+        : 'Estimación propia: IVA 21 % sobre precio + envío (arancel máximo si el precio pasa de USD 400).'));
 
   const libro = el(doc, 'dl', 'libro');
   libro.append(
     fila(doc, 'Precio', precio.min === precio.max ? money(precio.min) : `${money(precio.min)} – ${money(precio.max)}`),
     fila(doc, 'Envío', envio === null || envio === undefined ? 'no incluido' : money(envio)),
-    fila(doc, moneda === 'EUR' ? 'Base (precio sin IVA ES + envío)' : 'Base (precio + envío)', rango(USD, 'fobUsd')),
+  );
+  // En pesos y con el total de Amazon, la estimación en dólares al blue no suma con lo de arriba: no va.
+  if (!(enPesos && delAmazon)) libro.append(
+    fila(doc, moneda === 'EUR' ? 'Base (precio sin IVA ES + envío)' : 'Base (precio + envío)', rango(USD, 'baseUsd')),
     fila(doc, 'Franquicia aplicada', rango(USD, 'franquiciaAplicadaUsd')),
     fila(doc, 'Arancel estimado', rango(USD, 'arancelUsd')),
     fila(doc, 'IVA estimado', rango(USD, 'ivaUsd')),
@@ -103,7 +120,7 @@ export function buildDetails(doc, details) {
     box.append(ul);
   }
 
-  if (rates) {
+  if (rates?.blue) {
     const hora = fetchedAt ? new Date(fetchedAt).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false }) : '—';
     const eur = rates.eurUsd ? ` · EUR/USD ${NUM.format(rates.eurUsd)}` : '';
     box.append(el(doc, 'p', 'tasas', `Blue ${NUM.format(rates.blue)}${eur} · ${hora}`));

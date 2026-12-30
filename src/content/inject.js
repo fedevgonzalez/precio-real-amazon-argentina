@@ -2,12 +2,14 @@
 const ARS = new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', currencyDisplay: 'code', maximumFractionDigits: 0 });
 const USD = new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'USD', currencyDisplay: 'code', maximumFractionDigits: 2 });
 const EUR = new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'EUR', currencyDisplay: 'code', maximumFractionDigits: 2 });
+const NUM = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 2 });
 const ANCHORS = '#corePrice_feature_div, #corePriceDisplay_desktop_feature_div, #apex_desktop';
 
 const ERROR_TEXT = {
   NO_SHIP_TO_AR: 'No se envía a Argentina.',
   RELOAD: 'Recargá la página (F5) para actualizar la extensión.',
   NO_RATES: 'Sin cotización disponible.',
+  UNEXPECTED_CURRENCY: 'Sin total: Amazon muestra este precio en otra moneda.',
 };
 
 function el(doc, tag, text, style) {
@@ -22,11 +24,13 @@ export function hasWarnings(results, notes) {
   return notes.length > 0 || results.some((r) => r.avisos.length > 0);
 }
 
+const SIN_BLUE = 'Blue: sin cotización';
 const ESTILO = 'font-size:13px;line-height:1.3;color:#067d62;font-weight:600';
 
 /**
  * Los renglones de una vista compacta, iguales en la página de producto y en la lista:
  * "Total en EUR: ~EUR 126,69" (solo amazon.es), "Total + imp.: ~USD 143,86", "Blue: ~ARS 224.415".
+ * Con precios en pesos: "Total + imp.: ARS 72.387" y "Al blue (1.715): USD 42,21".
  * "~" = estimación propia; sin "~" es el total que Amazon informa (lo que se cobra en el checkout).
  */
 function renglones(doc, results) {
@@ -35,8 +39,13 @@ function renglones(doc, results) {
   const mark = hi.fuente === 'amazon' ? '' : '~';
   const range = (fmt, f) => (lo[f] === hi[f] ? `${mark}${fmt.format(lo[f])}` : `${mark}${fmt.format(lo[f])} – ${fmt.format(hi[f])}`);
   const out = [];
+  if (hi.moneda === 'ARS') {
+    out.push(el(doc, 'div', `Total + imp.: ${range(ARS, 'blueArs')}`));
+    out.push(el(doc, 'div', hi.totalUsd === null ? SIN_BLUE : `Al blue (${NUM.format(hi.blue)}): ${range(USD, 'totalUsd')}`));
+    return out;
+  }
   if (hi.moneda === 'EUR') out.push(el(doc, 'div', `Total en EUR: ${range(EUR, 'totalMoneda')}`));
-  out.push(el(doc, 'div', `Total + imp.: ${range(USD, 'totalUsd')}`), el(doc, 'div', `Blue: ${range(ARS, 'blueArs')}`));
+  out.push(el(doc, 'div', `Total + imp.: ${range(USD, 'totalUsd')}`), el(doc, 'div', hi.blueArs === null ? SIN_BLUE : `Blue: ${range(ARS, 'blueArs')}`));
   return out;
 }
 
@@ -80,7 +89,8 @@ export function renderSignature({ product, rates, settings, stale, discrepancy, 
 
 export function mount(doc, block) {
   doc.getElementById('aar-block')?.remove();
-  const anchor = doc.querySelector(ANCHORS);
+  // Un producto que no se envía no tiene bloque de precio: el motivo va junto a la disponibilidad.
+  const anchor = doc.querySelector(ANCHORS) ?? doc.querySelector('#availability');
   if (!anchor) return false;
   anchor.insertAdjacentElement('afterend', block);
   return true;

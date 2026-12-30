@@ -198,3 +198,28 @@ describe('renglón en una tarjeta de carrusel', () => {
     expect(d.getElementById('p').nextElementSibling.className).toBe('aar-card');
   });
 });
+
+describe('pesos y motivos', () => {
+  const pesos = { ...ok(72387), moneda: 'ARS', totalMoneda: 72387.02, totalUsd: 42.21, blue: 1715 };
+  it('en pesos: el total de Amazon primero, y los dólares diciendo a qué cotización', () => {
+    const t = [...buildBlock(doc(), { results: [pesos] }).children].map((e) => e.textContent.replace(/\s/g, ' '));
+    expect(t).toEqual(['Total + imp.: ARS 72.387', 'Al blue (1.715): USD 42,21']);
+    expect([...buildCardLine(doc(), { results: [pesos] }).children].map((e) => e.textContent.replace(/\s/g, ' '))).toEqual(t);
+  });
+  it('en pesos y sin blue: solo el total de Amazon', () => {
+    const b = buildBlock(doc(), { results: [{ ...pesos, totalUsd: null, blue: undefined }] });
+    expect(b.children).toHaveLength(2);
+    expect(b.textContent).toMatch(/Total \+ imp\.: ARS\s?72\.387Blue: sin cotización/);
+  });
+  it('en dólares y sin blue: el total en dólares queda a la vista', () => {
+    expect(buildBlock(doc(), { results: [{ ...ok(null), blueArs: null }] }).textContent).toMatch(/USD\s?133,10Blue: sin cotización/);
+  });
+  it('sin bloque de precio, el motivo se pone junto a la disponibilidad', () => {
+    const d = new DOMParser().parseFromString('<body><div id="availability">No puede enviarse</div></body>', 'text/html');
+    expect(mount(d, buildBlock(d, { error: 'NO_SHIP_TO_AR' }))).toBe(true);
+    expect(d.querySelector('#availability + #aar-block').textContent).toBe('No se envía a Argentina.');
+  });
+  it('una moneda que no se lee lo dice', () => {
+    expect(buildBlock(doc(), { error: 'UNEXPECTED_CURRENCY' }).textContent).toMatch(/otra moneda/);
+  });
+});

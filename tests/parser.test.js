@@ -294,3 +294,32 @@ describe('grilla de envío gratis (/fmc)', () => {
     expect(c.product).toMatchObject({ ok: true, precio: { min: 15.9 } });
   });
 });
+
+describe('amazon.com en pesos (textos reales del 30-dic-2026)', () => {
+  const GLOBAL = '<div id="amazonGlobal_feature_div">ARS 56,103.61 de cargos de envío e importación a Argentina Detalles Detalles de envío y tarifa Precio ARS 16,283.41 Envío de AmazonGlobal ARS 43,536.53 Cargos estimados de importación ARS 12,567.08 Total ARS 72,387.02</div>';
+  it('precio, envío y total en pesos', () => {
+    const r = parseProduct(doc(core(price('ARS 16,283.41')) + GLOBAL + delivery('Entrega el miércoles, 13 de enero a Argentina')), 'www.amazon.com');
+    expect(r).toMatchObject({ ok: true, moneda: 'ARS', precio: { min: 16283.41, max: 16283.41 }, envio: 43536.53 });
+    expect(r.amazon.total).toBeCloseTo(72387.02);
+    expect(r.amazon.importacion).toBeCloseTo(12567.08);
+  });
+  it('"GRATIS en pedidos de más de ARS 161,367.15" no es envío gratis', () => {
+    const d = doc(core(price('ARS 35,174.78')) + delivery('Entrega GRATIS el miércoles, 13 de enero a Argentina en pedidos elegibles de más de ARS 161,367.15'));
+    expect(parseProduct(d, 'www.amazon.com').envio).toBeNull();
+  });
+  it('lista y carrusel leen el precio en pesos', () => {
+    const lista = doc(`<div data-component-type="s-search-result" data-asin="B0C69HB8PM"><div data-cy="price-recipe">${price('ARS 16,283.41')}</div><div data-cy="delivery-recipe">Entrega el mié, 13 de ene a Argentina</div></div>`);
+    expect(parseSearchCards(lista, 'www.amazon.com')[0].product).toMatchObject({ ok: true, moneda: 'ARS', precio: { min: 16283.41 }, envio: null });
+    const car = doc(`<div class="a-carousel-card" data-asin="B0C69HB8PM"><a>${price('ARS 16,283.41')}</a> ARS 43,536.53 de envío</div>`);
+    expect(parseCarouselCards(car, 'www.amazon.com')[0].product).toMatchObject({ ok: true, moneda: 'ARS', precio: { min: 16283.41 }, envio: 43536.53 });
+  });
+  it('otra moneda, o pesos en amazon.es, no se adivina', () => {
+    expect(parseProduct(doc(core(price('GBP 9.99'))), 'www.amazon.com').error).toBe('UNEXPECTED_CURRENCY');
+    expect(parseProduct(doc(core(price('ARS 9.999,00'))), 'www.amazon.es').error).toBe('UNEXPECTED_CURRENCY');
+  });
+});
+
+it('"No puede enviarse…" en la disponibilidad, sin precio en la página → NO_SHIP_TO_AR', () => {
+  const d = doc('<div id="outOfStock"><div id="availability">No puede enviarse este producto al punto de entrega seleccionado. Selecciona un punto de entrega diferente.</div></div>');
+  expect(parseProduct(d, 'www.amazon.com')).toEqual({ ok: false, error: 'NO_SHIP_TO_AR' });
+});
