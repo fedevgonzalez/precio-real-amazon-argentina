@@ -5,7 +5,8 @@ const clampInt = (v, min, max, fallback) => {
   return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;
 };
 
-const esteAnio = () => new Date().getFullYear();
+// El año calendario argentino (UTC-3, sin horario de verano), sea cual sea la hora de la computadora.
+const esteAnio = () => new Date(Date.now() - 3 * 3600_000).getUTCFullYear();
 // Las versiones sin año guardado son todas de 2026.
 const ANIO_SIN_DATO = 2026;
 
@@ -25,8 +26,9 @@ export async function loadSettings(storage, anio) {
   return normalizeSettings(await storage.get('settings'), anio);
 }
 
+/** `raw.anio` es el año de los envíos que trae; sin él, son del año en curso. */
 export async function saveSettings(storage, raw, anio = esteAnio()) {
-  const s = normalizeSettings({ ...raw, anio }, anio);
+  const s = normalizeSettings({ ...raw, anio: raw.anio ?? anio }, anio);
   await storage.set('settings', s);
   return s;
 }

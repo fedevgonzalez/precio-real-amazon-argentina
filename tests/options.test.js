@@ -1,0 +1,32 @@
+import { it, expect, vi, afterEach } from 'vitest';
+import { JSDOM } from 'jsdom';
+import { readFileSync } from 'node:fs';
+
+afterEach(() => vi.useRealTimers());
+
+it('la ventana abierta al cambiar el año no pasa los envíos del año viejo al nuevo', async () => {
+  const { window } = new JSDOM(readFileSync(new URL('../src/options/options.html', import.meta.url), 'utf8'));
+  let guardado = { enviosUsados: 5, anio: 2026, ivaReducido: true, unidades: 1 };
+  globalThis.document = window.document;
+  globalThis.chrome = {
+    storage: { sync: { get: async () => ({ settings: guardado }), set: async (o) => { guardado = o.settings; } } },
+    tabs: { query: async () => [], sendMessage: async () => null },
+    runtime: { onMessage: { addListener() {} } },
+  };
+  const cambiar = async (id, value) => {
+    const campo = window.document.getElementById(id);
+    campo.value = value;
+    campo.dispatchEvent(new window.Event('change'));
+    for (let i = 0; i < 10; i++) await Promise.resolve();
+  };
+
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date('2027-01-01T02:59:59Z')); // 23:59:59 en Argentina
+  await import('../src/options/options.js');
+  expect(window.document.getElementById('enviosUsados').value).toBe('5');
+  vi.setSystemTime(new Date('2027-01-01T03:00:01Z'));
+  await cambiar('unidades', '2');
+  expect(guardado).toEqual({ enviosUsados: 0, anio: 2027, ivaReducido: true, unidades: 2 });
+  await cambiar('enviosUsados', '1');
+  expect(guardado).toMatchObject({ enviosUsados: 1, anio: 2027 });
+});

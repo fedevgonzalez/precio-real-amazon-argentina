@@ -323,3 +323,20 @@ it('"No puede enviarse…" en la disponibilidad, sin precio en la página → NO
   const d = doc('<div id="outOfStock"><div id="availability">No puede enviarse este producto al punto de entrega seleccionado. Selecciona un punto de entrega diferente.</div></div>');
   expect(parseProduct(d, 'www.amazon.com')).toEqual({ ok: false, error: 'NO_SHIP_TO_AR' });
 });
+
+describe('formato y moneda de los precios de amazon.com', () => {
+  const leer = (p, extra = '') => parseProduct(doc(core(price(p)) + extra), 'www.amazon.com');
+  it('pesos con formato inglés o español: el mismo importe', () => {
+    for (const t of ['ARS 16,283.41', 'ARS 16.283,41', 'ARS16.283,41']) expect(leer(t)).toMatchObject({ moneda: 'ARS', precio: { min: 16283.41 } });
+    for (const t of ['ARS 16,283', 'ARS 16.283']) expect(leer(t).precio.min).toBe(16283);
+    expect(leer('ARS 1.016.283,41').precio.min).toBe(1016283.41);
+  });
+  it('los cargos se leen con el mismo formato que el precio', () => {
+    const r = leer('ARS 16.283,41', '<div id="amazonGlobal_feature_div"><span>ARS 56.103,61 de cargos de envío e importación a Argentina</span></div>');
+    expect(r.amazon.total).toBeCloseTo(72387.02);
+  });
+  it('otros dólares no son dólares estadounidenses', () => {
+    for (const t of ['CA$49.99', 'A$49.99', 'MX$49.99']) expect(leer(t).error).toBe('UNEXPECTED_CURRENCY');
+    for (const t of ['$49.99', 'US$49.99']) expect(leer(t)).toMatchObject({ moneda: 'USD', precio: { min: 49.99 } });
+  });
+});

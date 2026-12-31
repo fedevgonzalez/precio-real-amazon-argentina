@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { calc, calcProducto } from '../src/core/calc.js';
+import { calc, calcProducto, envioDe } from '../src/core/calc.js';
 import { RULES } from './fixtures/test-rules.js';
 
 const RATES = { blue: 1500, eurUsd: 1.1 };
@@ -208,4 +208,37 @@ describe('unidades', () => {
   it('en pesos y sin blue, dos unidades no se pueden estimar', () => {
     expect(de(2, { precio: { min: 16283, max: 16283 }, envio: 43536, moneda: 'ARS' }, 72387, {})[0]).toEqual({ ok: false, error: 'NO_RATES' });
   });
+});
+
+describe('envío y cargos informados juntos', () => {
+  const junto = { precio: { min: 23.98, max: 23.98 }, envio: null, moneda: 'USD' };
+  const por = (n, p = junto, total = 61.11) => {
+    const s = { ...S, unidades: n };
+    return calcProducto({ ...p, envio: envioDe(p, total, s, RULES) }, total, RATES, s, RULES);
+  };
+
+  it('una unidad: el total es el de Amazon', () => {
+    const r = por(1);
+    expect(r).toHaveLength(1);
+    expect(r[0]).toMatchObject({ fuente: 'amazon', totalUsd: 61.11 });
+  });
+  it('dos unidades: de un envío por todo a dos veces el total de una, nunca menos que una', () => {
+    const r = por(2);
+    expect(r.map((x) => x.fuente)).toEqual(['estimado', 'estimado']);
+    expect(r[0].totalUsd).toBeCloseTo(90.13, 1);
+    expect(r[1].totalUsd).toBeCloseTo(122.22, 2);
+  });
+  it('si los cargos no llegan a cubrir el IVA, el envío es cero y el total no baja', () => {
+    expect(por(2, junto, 25)[0].totalUsd).toBeGreaterThan(25);
+  });
+  it('un envío conocido o sin total de Amazon no se toca', () => {
+    const s = { ...S, unidades: 2 };
+    expect(envioDe({ ...junto, envio: 10 }, 61.11, s, RULES)).toBe(10);
+    expect(envioDe(junto, undefined, s, RULES)).toBeNull();
+  });
+});
+
+it('tope de USD 3.000 justo, en pesos: sin aviso', () => {
+  expect(run({ precio: 4980000, envio: 40000, moneda: 'ARS' }, {}, { blue: 1660 }).avisos).toEqual([]);
+  expect(run({ precio: 4990000, envio: 0, moneda: 'ARS' }, {}, { blue: 1660 }).avisos).toEqual(['FUERA_REGIMEN_SIMPLIFICADO']);
 });

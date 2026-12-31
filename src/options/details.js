@@ -55,7 +55,7 @@ export function buildDetails(doc, details) {
     return box;
   }
 
-  const { moneda, precio, envio, amazon, results, rates, fetchedAt, notes = [], unidades = 1 } = details;
+  const { moneda, precio, envio, envioEstimado, amazon, results, rates, fetchedAt, notes = [], unidades = 1 } = details;
   const lo = results[0];
   const hi = results[results.length - 1];
   const delAmazon = hi.fuente === 'amazon';
@@ -100,7 +100,7 @@ export function buildDetails(doc, details) {
   const libro = el(doc, 'dl', 'libro');
   libro.append(
     fila(doc, unidades > 1 ? `Precio por ${unidades}` : 'Precio', tramo(precio.min * unidades, precio.max * unidades)),
-    fila(doc, 'Envío', envio === null || envio === undefined ? 'no incluido' : tramo(envio, envio * unidades)),
+    fila(doc, envioEstimado ? 'Envío estimado' : 'Envío', envio === null || envio === undefined ? 'no incluido' : tramo(envio, envio * unidades)),
   );
   // En pesos y con el total de Amazon, la estimación en dólares al blue no suma con lo de arriba: no va.
   if (!(enPesos && delAmazon)) libro.append(

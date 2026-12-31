@@ -38,7 +38,8 @@ export function calc(item, rates, settings, rules) {
   const blueArs = blue ? Math.round(totalUsd * blue) : null;
 
   const avisos = [];
-  if (fobUsd > rules.topeFobUsd || unidades > rules.maxUnidades) avisos.push('FUERA_REGIMEN_SIMPLIFICADO');
+  // Menos de un centavo de más es redondeo al pasar de pesos a dólares.
+  if (fobUsd > rules.topeFobUsd + 0.005 || unidades > rules.maxUnidades) avisos.push('FUERA_REGIMEN_SIMPLIFICADO');
 
   return {
     ok: true,
@@ -51,6 +52,15 @@ export function calc(item, rates, settings, rules) {
     unidades,
     avisos,
   };
+}
+
+/**
+ * El envío de un producto. Si Amazon lo informa junto con los impuestos y se piden varias unidades, se despeja del
+ * total de una: total = (precio + envío) × (1 + IVA). Con más de USD 400 queda de más, porque ahí también hay arancel.
+ */
+export function envioDe({ precio, envio }, amazonTotal, settings, rules) {
+  if (envio !== null || !(amazonTotal > 0) || precio.min !== precio.max || settings.unidades === 1) return envio;
+  return Math.max(0, amazonTotal / (1 + (settings.ivaReducido ? rules.ivaReducido : rules.ivaGeneral)) - precio.min);
 }
 
 /**

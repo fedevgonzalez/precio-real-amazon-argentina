@@ -1,6 +1,6 @@
 import { parseProduct, parseSearchCards, parseCarouselCards, amazonTotalFromHtml } from './parser.js';
 import { buildBlock, mount, renderSignature, buildCardLine, mountCardLine } from './inject.js';
-import { calcProducto } from '../core/calc.js';
+import { calcProducto, envioDe } from '../core/calc.js';
 import { loadSettings } from '../core/settings.js';
 
 const storage = {
@@ -192,7 +192,8 @@ async function updateProduct(gen) {
 
   const settings = await loadSettings(storage);
   if (gen !== generation) return;
-  const results = calcProducto(product, product.amazon?.total, rates, settings, rules);
+  const envio = envioDe(product, product.amazon?.total, settings, rules);
+  const results = calcProducto({ ...product, envio }, product.amazon?.total, rates, settings, rules);
   if (results.some((r) => !r.ok)) {
     lastDetails = { error: 'NO_RATES' };
     mountIfChanged('error:NO_RATES', () => buildBlock(document, { error: 'NO_RATES' }));
@@ -210,7 +211,7 @@ async function updateProduct(gen) {
     notes.push({ code: 'STALE_RATES', minutes: Math.round((Date.now() - Math.min(...edades)) / 60000) });
   }
   if (res?.discrepancy) notes.push({ code: 'RATES_DISCREPANCY' });
-  if (settings.unidades > 1 && product.envio) notes.push({ code: 'ENVIO_POR_UNIDAD' });
+  if (settings.unidades > 1 && envio) notes.push({ code: 'ENVIO_POR_UNIDAD' });
   // Con el total de Amazon el envío ya está incluido: no hay nada que avisar.
   if (!product.amazon) {
     if (product.envioIncluyeImportFees) notes.push({ code: 'ENVIO_CON_IMPORT_FEES' });
@@ -220,7 +221,8 @@ async function updateProduct(gen) {
   lastDetails = {
     moneda: product.moneda,
     precio: product.precio,
-    envio: product.envio,
+    envio,
+    envioEstimado: envio !== product.envio,
     envioIncluyeImportFees: !!product.envioIncluyeImportFees,
     amazon: product.amazon ?? null,
     unidades: settings.unidades,

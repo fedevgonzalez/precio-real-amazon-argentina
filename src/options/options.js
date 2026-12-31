@@ -7,7 +7,9 @@ const storage = {
 };
 const $ = (id) => document.getElementById(id);
 
+let anio; // el de los envíos que se ven: la ventana puede quedar abierta al cambiar el año
 function mostrar(s) {
+  anio = s.anio;
   $('enviosUsados').value = s.enviosUsados;
   $('unidades').value = s.unidades;
   $('ivaReducido').checked = s.ivaReducido;
@@ -16,11 +18,12 @@ mostrar(await loadSettings(storage));
 
 // Guardado automático: cada cambio se sanea, se guarda y se refleja sin botón.
 let aviso;
-async function guardar() {
+async function guardar({ target }) {
   const saved = await saveSettings(storage, {
     enviosUsados: $('enviosUsados').value,
     unidades: $('unidades').value,
     ivaReducido: $('ivaReducido').checked,
+    anio: target.id === 'enviosUsados' ? undefined : anio,
   });
   mostrar(saved);
   $('estado').textContent = 'Guardado';

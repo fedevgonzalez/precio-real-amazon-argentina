@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import { normalizeSettings, loadSettings, saveSettings, DEFAULTS } from '../src/core/settings.js';
 
 const mem = () => { const m = new Map(); return { get: async (k) => m.get(k), set: async (k, v) => void m.set(k, v) }; };
@@ -19,6 +19,14 @@ describe('settings', () => {
 });
 
 describe('los envíos usados valen para el año en que se cargaron', () => {
+  afterEach(() => vi.useRealTimers());
+  it('el año es el de Argentina, no el de la computadora', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2027-01-01T02:59:00Z')); // 31-dic, 23:59 en Argentina
+    expect(normalizeSettings({ enviosUsados: 5 })).toMatchObject({ enviosUsados: 5, anio: 2026 });
+    vi.setSystemTime(new Date('2027-01-01T03:00:00Z'));
+    expect(normalizeSettings({ enviosUsados: 5 })).toMatchObject({ enviosUsados: 0, anio: 2027 });
+  });
   it('el mismo año se conservan; al año siguiente vuelven a cero y lo demás queda', async () => {
     const s = mem();
     await saveSettings(s, { enviosUsados: 4, ivaReducido: true, unidades: 2 }, 2027);

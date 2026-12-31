@@ -145,6 +145,7 @@ describe('renderSignature', () => {
 
   it('cambia si cambia precio, tasa, settings, stale/discrepancy, minuto o notas', () => {
     const sig = renderSignature(base);
+    expect(renderSignature({ ...base, product: { ...product, amazon: { total: 57.99 } } })).not.toBe(sig);
     expect(renderSignature({ ...base, product: { ...product, precio: { min: 101, max: 120 } } })).not.toBe(sig);
     expect(renderSignature({ ...base, rates: { ...RATES, blue: 1501 } })).not.toBe(sig);
     expect(renderSignature({ ...base, settings: { ...settings, ivaReducido: true } })).not.toBe(sig);
