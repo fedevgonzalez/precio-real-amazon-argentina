@@ -38,7 +38,7 @@ export function calc(item, rates, settings, rules) {
   const blueArs = blue ? Math.round(totalUsd * blue) : null;
 
   const avisos = [];
-  // Menos de un centavo de más es redondeo al pasar de pesos a dólares.
+  // Medio centavo de más es redondeo al pasar de pesos a dólares.
   if (fobUsd > rules.topeFobUsd + 0.005 || unidades > rules.maxUnidades) avisos.push('FUERA_REGIMEN_SIMPLIFICADO');
 
   return {

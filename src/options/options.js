@@ -19,11 +19,12 @@ mostrar(await loadSettings(storage));
 // Guardado automático: cada cambio se sanea, se guarda y se refleja sin botón.
 let aviso;
 async function guardar({ target }) {
+  if (target.id === 'enviosUsados') anio = undefined; // recién cargados: son del año en curso
   const saved = await saveSettings(storage, {
     enviosUsados: $('enviosUsados').value,
     unidades: $('unidades').value,
     ivaReducido: $('ivaReducido').checked,
-    anio: target.id === 'enviosUsados' ? undefined : anio,
+    anio,
   });
   mostrar(saved);
   $('estado').textContent = 'Guardado';

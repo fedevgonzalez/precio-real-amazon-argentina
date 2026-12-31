@@ -13,20 +13,27 @@ it('la ventana abierta al cambiar el año no pasa los envíos del año viejo al 
     tabs: { query: async () => [], sendMessage: async () => null },
     runtime: { onMessage: { addListener() {} } },
   };
+  const campo = (id) => window.document.getElementById(id);
   const cambiar = async (id, value) => {
-    const campo = window.document.getElementById(id);
-    campo.value = value;
-    campo.dispatchEvent(new window.Event('change'));
+    campo(id).value = value;
+    campo(id).dispatchEvent(new window.Event('change'));
     for (let i = 0; i < 10; i++) await Promise.resolve();
   };
 
   vi.useFakeTimers();
   vi.setSystemTime(new Date('2027-01-01T02:59:59Z')); // 23:59:59 en Argentina
   await import('../src/options/options.js');
-  expect(window.document.getElementById('enviosUsados').value).toBe('5');
+  expect(campo('enviosUsados').value).toBe('5');
   vi.setSystemTime(new Date('2027-01-01T03:00:01Z'));
   await cambiar('unidades', '2');
   expect(guardado).toEqual({ enviosUsados: 0, anio: 2027, ivaReducido: true, unidades: 2 });
   await cambiar('enviosUsados', '1');
   expect(guardado).toMatchObject({ enviosUsados: 1, anio: 2027 });
+
+  // Otro año nuevo: se carga un envío y se toca otro ajuste antes de que termine el primer guardado.
+  vi.setSystemTime(new Date('2028-01-01T03:00:01Z'));
+  campo('enviosUsados').value = '2';
+  campo('enviosUsados').dispatchEvent(new window.Event('change'));
+  await cambiar('unidades', '3');
+  expect(guardado).toMatchObject({ enviosUsados: 2, anio: 2028, unidades: 3 });
 });
