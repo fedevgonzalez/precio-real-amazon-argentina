@@ -6,7 +6,7 @@ const clampInt = (v, min, max, fallback) => {
 };
 
 // El año calendario argentino (UTC-3, sin horario de verano), sea cual sea la hora de la computadora.
-const esteAnio = () => new Date(Date.now() - 3 * 3600_000).getUTCFullYear();
+export const esteAnio = () => new Date(Date.now() - 3 * 3600_000).getUTCFullYear();
 // Las versiones sin año guardado son todas de 2026.
 const ANIO_SIN_DATO = 2026;
 

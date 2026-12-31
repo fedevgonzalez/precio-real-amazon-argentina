@@ -36,4 +36,12 @@ it('la ventana abierta al cambiar el año no pasa los envíos del año viejo al 
   campo('enviosUsados').dispatchEvent(new window.Event('change'));
   await cambiar('unidades', '3');
   expect(guardado).toMatchObject({ enviosUsados: 2, anio: 2028, unidades: 3 });
+
+  // Al revés: el envío se carga justo antes de medianoche y el otro ajuste se toca justo después.
+  vi.setSystemTime(new Date('2029-01-01T02:59:59.950Z'));
+  campo('enviosUsados').value = '4';
+  campo('enviosUsados').dispatchEvent(new window.Event('change'));
+  vi.setSystemTime(new Date('2029-01-01T03:00:00.050Z'));
+  await cambiar('unidades', '1');
+  expect(guardado).toMatchObject({ enviosUsados: 0, anio: 2029, unidades: 1 });
 });

@@ -1,4 +1,4 @@
-import { loadSettings, saveSettings } from '../core/settings.js';
+import { esteAnio, loadSettings, saveSettings } from '../core/settings.js';
 import { buildDetails } from './details.js';
 
 const storage = {
@@ -19,7 +19,7 @@ mostrar(await loadSettings(storage));
 // Guardado automático: cada cambio se sanea, se guarda y se refleja sin botón.
 let aviso;
 async function guardar({ target }) {
-  if (target.id === 'enviosUsados') anio = undefined; // recién cargados: son del año en curso
+  if (target.id === 'enviosUsados') anio = esteAnio(); // son del año en que se cargan, aunque el guardado termine en el siguiente
   const saved = await saveSettings(storage, {
     enviosUsados: $('enviosUsados').value,
     unidades: $('unidades').value,
