@@ -4,17 +4,29 @@ const STORES = [
 ];
 const PRICE_ROOTS = ['#corePrice_feature_div', '#corePriceDisplay_desktop_feature_div', '#apex_desktop'];
 const DELIVERY = '#mir-layout-DELIVERY_BLOCK, #deliveryBlockMessage';
+// Sin envío a Argentina, Amazon saca el precio y el bloque de entrega, y lo dice en la disponibilidad.
+const AVAILABILITY = '#availability';
 const NO_SHIP = /cannot be shipped|can't be shipped|does not ship|no se puede enviar|no puede enviarse|no se envía/i;
 const IMPORT_FEES = /import fees|gastos de importaci|tasas de importaci/i;
 const FREE = /\bfree\b|gratis/i;
 // El lookbehind evita pegar el importe a dígitos vecinos del texto aplanado (reseñas "1.751" + "76,49€").
-const MONEY = /(?<![\d.,])(?:[$€]\s?[\d.,]+|[\d.,]+\s?€)/;
+const MONEY = /(?<![\d.,])(?:(?:[$€]|\bARS)\s?[\d.,]+|[\d.,]+\s?€)/;
 
 export function parseAmount(text, locale) {
   const m = String(text).replace(/[\s ]/g, '').match(/[\d.,]+/);
   if (!m) return NaN;
   const s = locale === 'es' ? m[0].replace(/\./g, '').replace(',', '.') : m[0].replace(/,/g, '');
   return Number(s);
+}
+
+/** La tienda con la moneda y el formato de los precios leídos: los suyos, o pesos si amazon.com los muestra así. null si es otra moneda. */
+function tiendaDe(texts, store) {
+  // "CA$", "A$" o "MX$" también traen el signo, y no son dólares estadounidenses.
+  if (texts.every((t) => t.includes(store.symbol) && !/[A-Z]\$/i.test(t.replace(/US\$/gi, '')))) return store;
+  if (store.moneda !== 'USD' || !texts.every((t) => /^\s*ARS/.test(t))) return null;
+  // En pesos el formato puede ser "16,283.41" o "16.283,41": decide el último separador.
+  const es = texts.some((t) => /,\d{2}\s*$|\.\d{3}\s*$/.test(t));
+  return { ...store, moneda: 'ARS', locale: es ? 'es' : 'en' };
 }
 
 function findPriceTexts(doc) {
@@ -66,14 +78,15 @@ function parseAmazonGlobal(doc, store) {
 }
 
 export function parseProduct(doc, hostname) {
-  const store = STORES.find((s) => s.host.test(hostname));
-  if (!store) return { ok: false, error: 'UNSUPPORTED_HOST' };
+  const sitio = STORES.find((s) => s.host.test(hostname));
+  if (!sitio) return { ok: false, error: 'UNSUPPORTED_HOST' };
 
-  if (NO_SHIP.test(doc.querySelector(DELIVERY)?.textContent ?? '')) return { ok: false, error: 'NO_SHIP_TO_AR' };
+  if ([DELIVERY, AVAILABILITY].some((s) => NO_SHIP.test(doc.querySelector(s)?.textContent ?? ''))) return { ok: false, error: 'NO_SHIP_TO_AR' };
 
   const texts = findPriceTexts(doc);
   if (!texts.length) return { ok: false, error: 'PRICE_NOT_FOUND' };
-  if (texts.some((t) => !t.includes(store.symbol))) return { ok: false, error: 'UNEXPECTED_CURRENCY' };
+  const store = tiendaDe(texts, sitio);
+  if (!store) return { ok: false, error: 'UNEXPECTED_CURRENCY' };
 
   const amounts = texts.map((t) => parseAmount(t, store.locale));
   if (amounts.some((a) => !Number.isFinite(a) || a <= 0)) return { ok: false, error: 'PRICE_NOT_FOUND' };
@@ -102,7 +115,7 @@ const CARD_PRICE = '[data-cy="price-recipe"]';
 const CARD_DELIVERY = '[data-cy="delivery-recipe"]';
 
 /** Precio (o rango) y envío de una tarjeta de resultados. Mismo contrato que parseProduct, sin NO_SHIP. */
-function parseCard(card, store) {
+function parseCard(card, sitio) {
   const root = card.querySelector(CARD_PRICE);
   if (!root) return { ok: false, error: 'PRICE_NOT_FOUND' };
   const range = root.querySelector('.a-price-range');
@@ -111,7 +124,8 @@ function parseCard(card, store) {
     : [root.querySelector('.a-price:not(.a-text-price) .a-offscreen')].filter(Boolean);
   if (!nodes.length) return { ok: false, error: 'PRICE_NOT_FOUND' };
   const texts = nodes.map((n) => n.textContent);
-  if (texts.some((t) => !t.includes(store.symbol))) return { ok: false, error: 'UNEXPECTED_CURRENCY' };
+  const store = tiendaDe(texts, sitio);
+  if (!store) return { ok: false, error: 'UNEXPECTED_CURRENCY' };
   const amounts = texts.map((t) => parseAmount(t, store.locale));
   if (amounts.some((a) => !Number.isFinite(a) || a <= 0)) return { ok: false, error: 'PRICE_NOT_FOUND' };
   return {
@@ -142,10 +156,11 @@ function shippingFromCardText(flat, store) {
   return shippingFromText(i < 0 ? '' : flat.slice(i, i + 140), store);
 }
 
-function parseCarouselCard(card, store) {
+function parseCarouselCard(card, sitio) {
   const node = card.querySelector('.a-price:not(.a-text-price) .a-offscreen');
   if (!node) return { ok: false, error: 'PRICE_NOT_FOUND' };
-  if (!node.textContent.includes(store.symbol)) return { ok: false, error: 'UNEXPECTED_CURRENCY' };
+  const store = tiendaDe([node.textContent], sitio);
+  if (!store) return { ok: false, error: 'UNEXPECTED_CURRENCY' };
   // Algunos carruseles traen el texto oculto sin separador decimal ("US$7491" = 74,91): se arma con entero + fracción.
   const price = node.closest('.a-price');
   const whole = price.querySelector('.a-price-whole')?.textContent.replace(/\D/g, '');

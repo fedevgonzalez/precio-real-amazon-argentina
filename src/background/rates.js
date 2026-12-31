@@ -36,6 +36,9 @@ async function resolveRate(name, fetchFn, rules) {
   return { value: vals[0], discrepancy };
 }
 
+// Sin blue no hay pesos, pero con el euro el total de amazon.es en dólares se puede mostrar igual.
+const sinBlue = (rates) => ({ ok: false, error: 'NO_RATES', ...(rates?.eurUsd ? { rates: { eurUsd: rates.eurUsd } } : {}) });
+
 export async function getRates({ fetchFn, storage, rules, now = Date.now }) {
   const cached = await storage.get('rates');
   const ttl = rules.cache.minutos * 60_000;
@@ -60,7 +63,7 @@ export async function getRates({ fetchFn, storage, rules, now = Date.now }) {
   // Caché incompleta que ya se intentó completar hace poco: responder con lo cacheado
   // sin volver a martillar las 6 consultas por cada GET_RATES (fuentes caídas).
   if (cached && !completa() && now() - (cached.lastAttemptAt ?? 0) < rules.cache.reintentoParcialMs) {
-    if (!cached.rates?.blue) return { ok: false, error: 'NO_RATES' };
+    if (!cached.rates?.blue) return sinBlue(cached.rates);
     const ratesAt = Object.fromEntries(names.filter((n) => cached.rates[n]).map((n) => [n, cachedAt(n)]));
     const staleRates = names.filter((n) => cached.rates[n] && now() - cachedAt(n) >= ttl);
     return {
@@ -89,7 +92,7 @@ export async function getRates({ fetchFn, storage, rules, now = Date.now }) {
     }
   });
 
-  if (!rates.blue) return { ok: false, error: 'NO_RATES' };
+  if (!rates.blue) return sinBlue(rates);
 
   const stale = staleRates.some((n) => n !== 'eurUsd');
   if (staleRates.length) discrepancy ||= !!cached.discrepancy;

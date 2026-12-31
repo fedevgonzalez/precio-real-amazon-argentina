@@ -76,6 +76,11 @@ describe('getRates', () => {
     expect(r.rates.blue).toBe(1400);
   });
 
+  it('sin blue pero con euro → NO_RATES, y el euro igual', async () => {
+    const r = await getRates(ctx(makeFetch({ [U.eur1]: HAPPY[U.eur1] }), makeStorage()));
+    expect(r).toEqual({ ok: false, error: 'NO_RATES', rates: { eurUsd: 1.1 } });
+  });
+
   it('todo caído y sin caché → NO_RATES', async () => {
     expect(await getRates(ctx(makeFetch({}), makeStorage()))).toEqual({ ok: false, error: 'NO_RATES' });
   });
